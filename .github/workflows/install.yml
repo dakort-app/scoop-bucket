@@ -18,4 +18,13 @@ jobs:
           scoop bucket add dakort https://github.com/dakort-app/scoop-bucket
           scoop install dakort
           dakort -version
+          # Start the server and check that it answers (401 before login).
+          $p = Start-Process dakort -ArgumentList '-addr','127.0.0.1:3009','-tailscale=false','-data',"$env:TEMP\dakort-test" -PassThru
+          $code = 0
+          foreach ($i in 1..30) {
+            try { $code = (Invoke-WebRequest http://127.0.0.1:3009/ -SkipHttpErrorCheck -UseBasicParsing).StatusCode; break } catch { Start-Sleep -Milliseconds 500 }
+          }
+          Stop-Process -Id $p.Id -Force
+          "http $code"
+          if ($code -eq 0) { throw 'dakort did not answer on 127.0.0.1:3009' }
           scoop uninstall dakort
