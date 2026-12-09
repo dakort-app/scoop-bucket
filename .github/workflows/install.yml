@@ -18,6 +18,15 @@ jobs:
           scoop bucket add dakort https://github.com/dakort-app/scoop-bucket
           scoop install dakort
           dakort -version
+          # Have Defender scan the installed exe with fresh signatures, report
+          # only (exit 2 means a threat, anything else but 0 means no scan).
+          $exe = "$env:USERPROFILE\scoop\apps\dakort\current\dakort.exe"
+          Update-MpSignature -ErrorAction SilentlyContinue
+          "signatures $((Get-MpComputerStatus).AntivirusSignatureVersion)"
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $exe -DisableRemediation
+          $scan = $LASTEXITCODE
+          "defender exit $scan"
+          if ($scan -eq 2) { throw 'Defender flagged dakort.exe' }
           # Start the server and check that it answers (401 before login).
           $p = Start-Process dakort -ArgumentList '-addr','127.0.0.1:3009','-tailscale=false','-data',"$env:TEMP\dakort-test" -PassThru
           $code = 0
