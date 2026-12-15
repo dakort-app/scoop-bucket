@@ -22,7 +22,9 @@ jobs:
           # only (exit 2 means a threat, anything else but 0 means no scan).
           $exe = "$env:USERPROFILE\scoop\apps\dakort\current\dakort.exe"
           Update-MpSignature -ErrorAction SilentlyContinue
-          "signatures $((Get-MpComputerStatus).AntivirusSignatureVersion)"
+          # For the log only: the runner's status provider can fail to load while
+          # the scan still runs (2026-12-15), and the scan's exit decides.
+          try { "signatures $((Get-MpComputerStatus).AntivirusSignatureVersion)" } catch { "signatures unknown: $_" }
           & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $exe -DisableRemediation
           $scan = $LASTEXITCODE
           "defender exit $scan"
