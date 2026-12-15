@@ -21,14 +21,20 @@ jobs:
           # Have Defender scan the installed exe with fresh signatures, report
           # only (exit 2 means a threat, anything else but 0 means no scan).
           $exe = "$env:USERPROFILE\scoop\apps\dakort\current\dakort.exe"
+          # Defender's service is sometimes not up on a fresh runner (2026-12-15:
+          # the scan failed with hr 0x800106ba and exit 2, read as a threat).
+          # Start it and wait up to three minutes; a scan that cannot run is
+          # reported, not failed (the release job's scan is the gate).
+          Start-Service WinDefend -ErrorAction SilentlyContinue
+          foreach ($i in 1..36) { try { if ((Get-MpComputerStatus).AMServiceEnabled) { break } } catch {}; Start-Sleep -Seconds 5 }
           Update-MpSignature -ErrorAction SilentlyContinue
-          # For the log only: the runner's status provider can fail to load while
-          # the scan still runs (2026-12-15), and the scan's exit decides.
           try { "signatures $((Get-MpComputerStatus).AntivirusSignatureVersion)" } catch { "signatures unknown: $_" }
-          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $exe -DisableRemediation
+          $out = & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $exe -DisableRemediation 2>&1 | Out-String
           $scan = $LASTEXITCODE
+          $out
           "defender exit $scan"
-          if ($scan -eq 2) { throw 'Defender flagged dakort.exe' }
+          if ($out -match 'Failed with hr') { 'Defender did not scan: its service is not running on this runner' }
+          elseif ($scan -eq 2) { throw 'Defender flagged dakort.exe' }
           # Start the server and check that it answers (401 before login).
           $p = Start-Process dakort -ArgumentList '-addr','127.0.0.1:3009','-tailscale=false','-data',"$env:TEMP\dakort-test" -PassThru
           $code = 0
